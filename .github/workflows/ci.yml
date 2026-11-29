@@ -37,13 +37,17 @@ on:
         required: false
         default: 'Release'
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: windows-2022
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           submodules: true
       - name: install-dependencies
         run: |
@@ -51,7 +55,7 @@ jobs:
           python -m pip install "conan>=2,<3" requests
           conan profile detect --force
       - name: Configure MSBuild environment
-        uses: microsoft/setup-msbuild@v2
+        uses: microsoft/setup-msbuild@6fb02220983dee41ce7ae257b6f4d8f9bf5ed4ce # v2
       - name: build
         run: |
           ./generate.bat
@@ -63,11 +67,11 @@ jobs:
           cp build/bin/x64/Release/version.dll package/version.dll
           cp resources/scsp-config.json package/scsp-config.json
           cp -r resources/schinese/scsp_localify package/scsp_localify
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: scsp-localify
           path: package
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: scsp-localify-dll
           path: package/version.dll
