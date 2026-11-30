@@ -46,6 +46,9 @@ Index of this file:
 #else
 #include <stdint.h>     // intptr_t
 #endif
+#include <iomanip>
+#include <sstream>
+#include <string>
 
 //-------------------------------------------------------------------------
 // Warnings
@@ -6810,49 +6813,109 @@ void ImGui::Value(const char* prefix, unsigned int v)
 }
 
 // Value() supplies exactly one double to the formatter. Literal decorations and
-// escaped percent signs are allowed, but extra arguments never are.
-static bool IsSingleFloatFormat(const char* format)
+// escaped percent signs are allowed, but extra arguments never are. Formatting
+// through the stream avoids passing a runtime string to a printf-family sink.
+static bool FormatSingleFloat(char* value, int value_size, const char* format, double input)
 {
+    std::string output;
     bool has_conversion = false;
     for (const char* p = format; *p; ++p)
     {
         if (*p != '%')
+        {
+            output.push_back(*p);
             continue;
+        }
         if (*++p == '%')
+        {
+            output.push_back('%');
             continue;
+        }
         if (has_conversion)
             return false;
+        bool left_align = false;
+        bool show_sign = false;
+        bool show_space = false;
+        bool alternate_form = false;
+        bool zero_pad = false;
         while (*p && strchr("-+ #0", *p))
-            ++p;
-        for (int field = 0; field < 2; ++field)
         {
-            int value = 0;
+            left_align |= *p == '-';
+            show_sign |= *p == '+';
+            show_space |= *p == ' ';
+            alternate_form |= *p == '#';
+            zero_pad |= *p == '0';
+            ++p;
+        }
+        int width = 0;
+        while (*p >= '0' && *p <= '9')
+        {
+            width = width * 10 + (*p++ - '0');
+            if (width > 64)
+                return false;
+        }
+        int precision = -1;
+        if (*p == '.')
+        {
+            precision = 0;
+            ++p;
             while (*p >= '0' && *p <= '9')
             {
-                value = value * 10 + (*p++ - '0');
-                if (value > 64)
+                precision = precision * 10 + (*p++ - '0');
+                if (precision > 64)
                     return false;
             }
-            if (field == 0 && *p == '.')
-                ++p;
-            else
-                break;
         }
         if (*p == 'l')
             ++p;
         if (!*p || !strchr("aAeEfFgG", *p))
             return false;
+
+        std::ostringstream stream;
+        if (precision >= 0)
+            stream << std::setprecision(precision);
+        if (*p == 'f' || *p == 'F')
+            stream << std::fixed;
+        else if (*p == 'e' || *p == 'E')
+            stream << std::scientific;
+        else if (*p == 'a' || *p == 'A')
+            stream << std::hexfloat;
+        else
+            stream << std::defaultfloat;
+        if (*p == 'A' || *p == 'E' || *p == 'F' || *p == 'G')
+            stream << std::uppercase;
+        if (show_sign || (show_space && !show_sign))
+            stream << std::showpos;
+        if (alternate_form)
+            stream << std::showpoint;
+        if (width > 0)
+            stream << std::setw(width);
+        if (left_align)
+            stream << std::left;
+        else if (zero_pad)
+            stream << std::internal << std::setfill('0');
+        stream << input;
+        std::string rendered = stream.str();
+        if (show_space && !show_sign)
+        {
+            const size_t sign = rendered.find('+');
+            if (sign != std::string::npos)
+                rendered[sign] = ' ';
+        }
+        output += rendered;
         has_conversion = true;
     }
-    return has_conversion;
+    if (!has_conversion)
+        return false;
+    ImStrncpy(value, output.c_str(), value_size);
+    return true;
 }
 
 void ImGui::Value(const char* prefix, float v, const char* float_format)
 {
-    if (float_format && IsSingleFloatFormat(float_format))
+    char value[64];
+    if (float_format && FormatSingleFloat(value, IM_ARRAYSIZE(value), float_format, (double)v))
     {
-        char value[64];
-        ImFormatString(value, IM_ARRAYSIZE(value), float_format, (double)v);
         Text("%s: %s", prefix, value);
         return;
     }
