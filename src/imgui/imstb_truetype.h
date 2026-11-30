@@ -470,6 +470,8 @@ int main(int arg, char **argv)
    #define STBTT_fabs(x)      fabs(x)
    #endif
 
+   #include <limits.h>
+
    // #define your own functions "STBTT_malloc" / "STBTT_free" to avoid malloc.h
    #ifndef STBTT_malloc
    #include <stdlib.h>
@@ -3746,8 +3748,8 @@ STBTT_DEF unsigned char *stbtt_GetGlyphBitmapSubpixel(const stbtt_fontinfo *info
    if (xoff  ) *xoff   = ix0;
    if (yoff  ) *yoff   = iy0;
 
-   if (gbm.w && gbm.h) {
-      gbm.pixels = (unsigned char *) STBTT_malloc(gbm.w * gbm.h, info->userdata);
+   if (gbm.w > 0 && gbm.h > 0 && gbm.w <= INT_MAX / gbm.h) {
+      gbm.pixels = (unsigned char *) STBTT_malloc((size_t)gbm.w * (size_t)gbm.h, info->userdata);
       if (gbm.pixels) {
          gbm.stride = gbm.w;
 
@@ -3830,7 +3832,9 @@ static int stbtt_BakeFontBitmap_internal(unsigned char *data, int offset,  // fo
    f.userdata = NULL;
    if (!stbtt_InitFont(&f, data, offset))
       return -1;
-   STBTT_memset(pixels, 0, pw*ph); // background of 0 around pixels
+   if (!pixels || pw <= 0 || ph <= 0 || pw > INT_MAX / ph)
+      return -1;
+   STBTT_memset(pixels, 0, (size_t)pw * (size_t)ph); // background of 0 around pixels
    x=y=1;
    bottom_y = 1;
 
@@ -3964,9 +3968,18 @@ static void stbrp_pack_rects(stbrp_context *con, stbrp_rect *rects, int num_rect
 
 STBTT_DEF int stbtt_PackBegin(stbtt_pack_context *spc, unsigned char *pixels, int pw, int ph, int stride_in_bytes, int padding, void *alloc_context)
 {
-   stbrp_context *context = (stbrp_context *) STBTT_malloc(sizeof(*context)            ,alloc_context);
-   int            num_nodes = pw - padding;
-   stbrp_node    *nodes   = (stbrp_node    *) STBTT_malloc(sizeof(*nodes  ) * num_nodes,alloc_context);
+   stbrp_context *context;
+   stbrp_node *nodes;
+   int num_nodes;
+   int stride = stride_in_bytes ? stride_in_bytes : pw;
+   if (padding < 0 || pw <= padding || ph <= padding ||
+       stride < pw || stride > INT_MAX / ph)
+      return 0;
+   num_nodes = pw - padding;
+   if ((size_t)num_nodes > (size_t)-1 / sizeof(*nodes))
+      return 0;
+   context = (stbrp_context *) STBTT_malloc(sizeof(*context), alloc_context);
+   nodes = (stbrp_node *) STBTT_malloc(sizeof(*nodes) * (size_t)num_nodes, alloc_context);
 
    if (context == NULL || nodes == NULL) {
       if (context != NULL) STBTT_free(context, alloc_context);
@@ -3981,7 +3994,7 @@ STBTT_DEF int stbtt_PackBegin(stbtt_pack_context *spc, unsigned char *pixels, in
    spc->pack_info = context;
    spc->nodes = nodes;
    spc->padding = padding;
-   spc->stride_in_bytes = stride_in_bytes != 0 ? stride_in_bytes : pw;
+   spc->stride_in_bytes = stride;
    spc->h_oversample = 1;
    spc->v_oversample = 1;
    spc->skip_missing = 0;
@@ -3989,7 +4002,7 @@ STBTT_DEF int stbtt_PackBegin(stbtt_pack_context *spc, unsigned char *pixels, in
    stbrp_init_target(context, pw-padding, ph-padding, nodes, num_nodes);
 
    if (pixels)
-      STBTT_memset(pixels, 0, pw*ph); // background of 0 around pixels
+      STBTT_memset(pixels, 0, (size_t)pw * (size_t)ph); // background of 0 around pixels
 
    return 1;
 }
@@ -4602,6 +4615,8 @@ STBTT_DEF unsigned char * stbtt_GetGlyphSDF(const stbtt_fontinfo *info, float sc
 
    w = (ix1 - ix0);
    h = (iy1 - iy0);
+   if (w <= 0 || h <= 0 || w > INT_MAX / h)
+      return NULL;
 
    if (width ) *width  = w;
    if (height) *height = h;
@@ -4616,8 +4631,14 @@ STBTT_DEF unsigned char * stbtt_GetGlyphSDF(const stbtt_fontinfo *info, float sc
       float *precompute;
       stbtt_vertex *verts;
       int num_verts = stbtt_GetGlyphShape(info, glyph, &verts);
-      data = (unsigned char *) STBTT_malloc(w * h, info->userdata);
+      data = (unsigned char *) STBTT_malloc((size_t)w * (size_t)h, info->userdata);
       precompute = (float *) STBTT_malloc(num_verts * sizeof(float), info->userdata);
+      if (!data || !precompute) {
+         if (data) STBTT_free(data, info->userdata);
+         if (precompute) STBTT_free(precompute, info->userdata);
+         if (verts) STBTT_free(verts, info->userdata);
+         return NULL;
+      }
 
       for (i=0,j=num_verts-1; i < num_verts; j=i++) {
          if (verts[i].type == STBTT_vline) {
