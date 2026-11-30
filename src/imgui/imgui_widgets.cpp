@@ -2749,7 +2749,7 @@ TYPE ImGui::ScaleValueFromRatioT(ImGuiDataType data_type, float t, TYPE v_min, T
             //   This code is carefully tuned to work with large values (e.g. high ranges of U64) while preserving this property..
             // - Not doing a *1.0 multiply at the end of a range as it tends to be lossy. While absolute aiming at a large s64/u64
             //   range is going to be imprecise anyway, with this check we at least make the edge values matches expected limits.
-            FLOATTYPE v_new_off_f = (SIGNEDTYPE)(v_max - v_min) * t;
+            FLOATTYPE v_new_off_f = (FLOATTYPE)(SIGNEDTYPE)(v_max - v_min) * (FLOATTYPE)t;
             result = (TYPE)((SIGNEDTYPE)v_min + (SIGNEDTYPE)(v_new_off_f + (FLOATTYPE)(v_min > v_max ? -0.5 : 0.5)));
         }
     }
@@ -6809,18 +6809,54 @@ void ImGui::Value(const char* prefix, unsigned int v)
     Text("%s: %d", prefix, v);
 }
 
+// Value() supplies exactly one double to the formatter. Literal decorations and
+// escaped percent signs are allowed, but extra arguments never are.
+static bool IsSingleFloatFormat(const char* format)
+{
+    bool has_conversion = false;
+    for (const char* p = format; *p; ++p)
+    {
+        if (*p != '%')
+            continue;
+        if (*++p == '%')
+            continue;
+        if (has_conversion)
+            return false;
+        while (*p && strchr("-+ #0", *p))
+            ++p;
+        for (int field = 0; field < 2; ++field)
+        {
+            int value = 0;
+            while (*p >= '0' && *p <= '9')
+            {
+                value = value * 10 + (*p++ - '0');
+                if (value > 64)
+                    return false;
+            }
+            if (field == 0 && *p == '.')
+                ++p;
+            else
+                break;
+        }
+        if (*p == 'l')
+            ++p;
+        if (!*p || !strchr("aAeEfFgG", *p))
+            return false;
+        has_conversion = true;
+    }
+    return has_conversion;
+}
+
 void ImGui::Value(const char* prefix, float v, const char* float_format)
 {
-    if (float_format)
+    if (float_format && IsSingleFloatFormat(float_format))
     {
-        char fmt[64];
-        ImFormatString(fmt, IM_ARRAYSIZE(fmt), "%%s: %s", float_format);
-        Text(fmt, prefix, v);
+        char value[64];
+        ImFormatString(value, IM_ARRAYSIZE(value), float_format, (double)v);
+        Text("%s: %s", prefix, value);
+        return;
     }
-    else
-    {
-        Text("%s: %.3f", prefix, v);
-    }
+    Text("%s: %.3f", prefix, v);
 }
 
 //-------------------------------------------------------------------------

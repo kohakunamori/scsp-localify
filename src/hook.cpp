@@ -952,17 +952,17 @@ namespace
 
 		std::ofstream dumpFile(outputPath, std::ios::out | std::ios::binary);
 		if (!dumpFile) {
-			printf("dump %ls failed: cannot open %ls.\n", displayName.c_str(), outputPath.c_str());
+			printf("dump %ls failed: cannot open %ls.\n", displayName.c_str(), outputPath.wstring().c_str());
 			return false;
 		}
 		dumpFile.write(normalized.data(), static_cast<std::streamsize>(normalized.size()));
 		dumpFile.close();
 		if (!dumpFile) {
-			printf("dump %ls failed while writing %ls.\n", displayName.c_str(), outputPath.c_str());
+			printf("dump %ls failed while writing %ls.\n", displayName.c_str(), outputPath.wstring().c_str());
 			return false;
 		}
 
-		printf("dump %ls success. (%ls)\n", displayName.c_str(), outputPath.c_str());
+		printf("dump %ls success. (%ls)\n", displayName.c_str(), outputPath.wstring().c_str());
 		return true;
 	}
 
@@ -1850,7 +1850,7 @@ namespace
 				wprintf(L"File download failed: %ls (HRESULT=0x%08lX)\n", url.c_str(), static_cast<unsigned long>(hr));
 				return NULL;
 			}
-			wprintf(L"File downloaded successfully: %ls\n", filePath.c_str());
+			wprintf(L"File downloaded successfully: %ls\n", filePath.wstring().c_str());
 			return readFileAllBytes(filePath);
 		}
 		catch (std::exception& e) {

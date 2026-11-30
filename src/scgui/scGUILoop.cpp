@@ -306,7 +306,7 @@ namespace SCGUILoop {
 				char label[32];
 
 				std::snprintf(label, sizeof(label), "%d", it->first);
-				ImGui::Text(label);
+				ImGui::TextUnformatted(label);
 				ImGui::SameLine();
 
 				std::snprintf(label, sizeof(label), "%s##%s%d", "Remove", "scd", it->first);
@@ -321,7 +321,7 @@ namespace SCGUILoop {
 				}
 
 				ImGui::SameLine();
-				ImGui::Text(strUnitIdol.c_str());
+				ImGui::TextUnformatted(strUnitIdol.c_str());
 			}
 		}
 		ImGui::End();
